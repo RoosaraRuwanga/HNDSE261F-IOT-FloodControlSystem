@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FloodWatch</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;font-size:14px;background:#f4f6fb;color:#16203a}
+  header{display:flex;justify-content:space-between;align-items:center;padding:12px 24px;background:#fff;border-bottom:1px solid #e3e8f2}
+  header b{font-size:18px} header button{background:none;border:0;color:#2f4bdb;font-size:15px;font-weight:600;cursor:pointer}
+  main{width:100%;max-width:1200px;margin:0 auto;padding:16px 20px}
+  main h1{font-size:22px;margin:0 0 10px}
+  .alert{padding:11px 15px;border-radius:10px;font-weight:600;font-size:13px;margin-bottom:6px}
+  .alert.ok{background:#e6f5ec;color:#15803d} .alert.warn{background:#fdf1de;color:#b45309} .alert.bad{background:#fde8e8;color:#b91c1c}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px;margin-top:14px;align-items:start}
+  .dashboard-section{margin-top:22px}
+  .dashboard-section h2{font-size:16px;margin:0}
+  .card{background:#fff;border:1px solid #e3e8f2;border-radius:12px;padding:14px}
+  .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px}
+  h2{font-size:15px;margin:0}
+  .pill{font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#eceff6;color:#475069;white-space:nowrap}
+  .pill.ok{background:#e6f5ec;color:#15803d} .pill.bad{background:#fde8e8;color:#b91c1c}
+  .big{font-size:30px;line-height:1.1;font-weight:700;margin:4px 0 8px}
+  .row{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid #e3e8f2;font-size:13px;gap:8px}
+  .row span{color:#6b7691}
+  .btns{display:flex;gap:8px;margin-top:14px}
+  .btns button{flex:1;padding:7px 8px;border-radius:8px;border:1.5px solid #2f4bdb;background:#fff;color:#2f4bdb;font-size:13px;font-weight:600;cursor:pointer}
+  .btns button:disabled{opacity:.4;cursor:not-allowed}
+  .card>h2{margin-bottom:10px}
+  .subgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+  .gate{border:1px solid #e3e8f2;border-radius:10px;padding:12px}
+  .gate h3{font-size:14px;margin:0}
+  .gate .big{font-size:24px}
+  #login{position:fixed;inset:0;background:#f4f6fb;display:none;place-items:center;padding:28px}
+  #login form{background:#fff;border:1px solid #e3e8f2;border-radius:18px;padding:48px;width:min(520px,100%);display:grid;gap:18px;box-sizing:border-box}
+  #login h2{font-size:32px;margin-bottom:4px}
+  #login input{padding:17px 18px;border:1px solid #d5dceb;border-radius:12px;font-size:17px;font-family:inherit}
+  #login button{padding:17px 20px;border:0;border-radius:12px;background:#2f4bdb;color:#fff;font-size:18px;font-weight:600;cursor:pointer}
+  @media(max-width:600px){
+    header{padding:12px 16px}
+    main{padding:16px}
+    main h1{font-size:20px}
+    .card{padding:12px}
+    .big{font-size:28px}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <b>FloodWatch</b>
+  <button id="signout" hidden>Sign out</button>
+</header>
+
+<main>
+  <h1>System status</h1>
+  <div id="alerts"></div>
+  <section class="dashboard-section">
+    <h2>Sensor modules</h2>
+    <div class="grid" id="sensor-cards"></div>
+  </section>
+  <section class="dashboard-section">
+    <h2>Floodgate controllers</h2>
+    <div class="grid" id="gate-cards"></div>
+  </section>
+</main>
+
+<div id="login">
+  <form id="loginForm">
+    <h2>Sign in</h2>
+    <input id="email" type="email" placeholder="Email" required>
+    <input id="password" type="password" placeholder="Password" required>
+    <div id="err" style="color:#b91c1c;font-size:15px"></div>
+    <button type="submit">Sign in</button>
+  </form>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getDatabase, ref, onValue, query, limitToLast, set, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCWqIjOiM6OnCOQkG7H7Lt9WjwtTNX6Mb4",
+  authDomain: "flood-detection-system-b189e.firebaseapp.com",
+  databaseURL: "https://flood-detection-system-b189e-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "flood-detection-system-b189e",
+};
+const DANGER_CM = 30;
+const MODULE_TIMEOUT = 2 * 60 * 60 * 1000;
+const GATE_TIMEOUT = 30 * 1000;
+const RATE_UNIT = "mm/s", RATE_FACTOR = 10;
+const RATE_FAST = 0.05;
+const RATE_STEADY = 0.005;
+const MODULES = { module1: "Sensor module 1", module2: "Sensor module 2" };
+// The four gates. The key is the name used in the database: floodgates/left1/..., floodgates/left2/..., etc.
+const GATES = { left1: "Left gate 1", left2: "Left gate 2", right1: "Right gate 1", right2: "Right gate 2" };
+// How the gates are grouped on the page (one card per side)
+const SIDES = { "Left gates": ["left1", "left2"], "Right gates": ["right1", "right2"] };
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getDatabase(app);
+const $ = id => document.getElementById(id);
+
+const latest = {};
+const history = {};
+const gates = {};      // status of each gate controller: { open, timestamp }
+const commands = {};   // last command sent to each gate: { open, source, timestamp }
+let listenersAttached = false;
+
+function timeAgo(ts) {
+  if (!ts) return "never";
+  const s = Math.round((Date.now() - ts) / 1000);
+  if (s < 60) return s + " s ago";
+  if (s < 3600) return Math.round(s / 60) + " min ago";
+  return Math.round(s / 3600) + " h ago";
+}
+
+function moduleStatus(m) {
+  if (!m) return ["No data", "bad"];
+  if (Date.now() - m.timestamp > MODULE_TIMEOUT) return ["Not responding", "bad"];
+  if (m.state === "awake") return ["Awake", "ok"];
+  return ["Sleeping (normal)", ""];
+}
+
+function gateOnline(id) {
+  const g = gates[id];
+  return g && Date.now() - g.timestamp < GATE_TIMEOUT;
+}
+
+function riseRate(id) {
+  const h = history[id];
+  if (!h || h.length < 2) return null;
+  const [a, b] = h;
+  const seconds = (b.timestamp - a.timestamp) / 1000;
+  if (seconds <= 0) return null;
+  const rate = ((b.waterLevelCm - a.waterLevelCm) / seconds) * RATE_FACTOR;
+  let label = "Steady";
+  if (rate >= RATE_FAST) label = "Rising fast";
+  else if (rate > RATE_STEADY) label = "Rising";
+  else if (rate < -RATE_STEADY) label = "Falling";
+  return { text: (rate > 0 ? "+" : "") + rate.toFixed(3) + " " + RATE_UNIT + " (" + label + ")", label };
+}
+
+for (const id in MODULES) {
+  $("sensor-cards").insertAdjacentHTML("beforeend", `
+    <section class="card">
+      <div class="top"><h2>${MODULES[id]}</h2><span class="pill" data-module="${id}-status">-</span></div>
+      <div class="big"><span data-module="${id}-level">-</span> cm</div>
+      <div class="row"><span>Rate of change</span><b data-module="${id}-rate">-</b></div>
+      <div class="row"><span>Flood water detected</span><b data-module="${id}-liquid">-</b></div>
+      <div class="row"><span>Air pressure</span><b data-module="${id}-pressure">-</b></div>
+      <div class="row"><span>Storm warning</span><b data-module="${id}-storm">-</b></div>
+      <div class="row"><span>Last reading</span><b data-module="${id}-seen">-</b></div>
+    </section>`);
+}
+
+for (const side in SIDES) {
+  const panels = SIDES[side].map(id => `
+    <div class="gate" data-gate-id="${id}">
+      <div class="top"><h3>${GATES[id]}</h3><span class="pill" data-gate="status">-</span></div>
+      <div class="big" data-gate="state">-</div>
+      <div class="row"><span>Last check-in</span><b data-gate="seen">-</b></div>
+      <div class="row"><span>Last command</span><b data-gate="command">-</b></div>
+      <div class="btns">
+        <button data-command="open">Open</button>
+        <button data-command="close">Close</button>
+      </div>
+    </div>`).join("");
+  $("gate-cards").insertAdjacentHTML("beforeend", `<section class="card"><h2>${side}</h2><div class="subgrid">${panels}</div></section>`);
+}
+
+function refresh() {
+  const alerts = [];
+
+  for (const id in MODULES) {
+    const m = latest[id], rate = riseRate(id), [label, cls] = moduleStatus(m);
+    const field = name => $("sensor-cards").querySelector(`[data-module="${id}-${name}"]`);
+    field("status").textContent = label;
+    field("status").className = "pill " + cls;
+    if (!m) continue;
+
+    field("level").textContent = Number(m.waterLevelCm).toFixed(1);
+    field("rate").textContent = rate ? rate.text : "Not enough readings yet";
+    field("liquid").textContent = m.liquidDetected ? "Yes" : "No";
+    field("pressure").textContent = Number(m.pressureHpa).toFixed(1) + " hPa";
+    field("storm").textContent = m.stormWarning ? "Yes" : "No";
+    field("seen").textContent = timeAgo(m.timestamp);
+
+    if (m.waterLevelCm >= DANGER_CM) alerts.push(["bad", MODULES[id] + ": water level is above the danger limit."]);
+    else if (m.liquidDetected) alerts.push(["warn", MODULES[id] + ": flood water detected."]);
+    if (rate && rate.label === "Rising fast") alerts.push(["warn", MODULES[id] + ": water is rising fast."]);
+    if (m.stormWarning) alerts.push(["warn", MODULES[id] + ": air pressure is dropping, a storm may be coming."]);
+    if (cls === "bad") alerts.push(["bad", MODULES[id] + " is not responding. Check its power and Wi-Fi."]);
+  }
+
+  for (const card of $("gate-cards").querySelectorAll(".gate")) {
+    const id = card.dataset.gateId, g = gates[id], c = commands[id], online = gateOnline(id);
+    const field = name => card.querySelector(`[data-gate="${name}"]`);
+    field("status").textContent = online ? "Online" : g ? "Offline" : "No data";
+    field("status").className = "pill " + (online ? "ok" : "bad");
+    field("state").textContent = !online ? "Unknown" : g.open ? "Open" : "Closed";
+    field("seen").textContent = g ? timeAgo(g.timestamp) : "never";
+    field("command").textContent = c ? (c.source === "manual" ? "Manual" : "Automatic") + ": " + (c.open ? "open" : "close") + ", " + timeAgo(c.timestamp) : "none";
+    // Only disable a button when the gate is online AND already in that position
+    card.querySelector('[data-command="open"]').disabled = online && g.open;
+    card.querySelector('[data-command="close"]').disabled = online && !g.open;
+    if (!online) alerts.push(["bad", GATES[id] + " controller is offline. The gate cannot open automatically."]);
+  }
+
+  if (alerts.length === 0) alerts.push(["ok", "All components are working. No flood warnings."]);
+  $("alerts").innerHTML = alerts.map(a => `<div class="alert ${a[0]}">${a[1]}</div>`).join("");
+}
+setInterval(refresh, 1000);
+
+// Send an open/close command to ONE gate (id is "left" or "right")
+async function sendCommand(id, open) {
+  const offlineNote = gateOnline(id) ? "" : "\n\nThis controller looks offline. The command will be saved and the gate will move when it reconnects.";
+  if (!confirm((open ? "Open" : "Close") + " the " + GATES[id].toLowerCase() + "?" + offlineNote)) return;
+  try {
+    await set(ref(db, `floodgates/${id}/command`), { open, source: "manual", timestamp: serverTimestamp() });
+  } catch {
+    alert("Couldn’t send the command. Check your connection and database rules.");
+  }
+}
+// One click listener for all the gate buttons: it finds which card (left/right) the button is in
+$("gate-cards").addEventListener("click", e => {
+  const button = e.target.closest("[data-command]");
+  if (!button) return;
+  const id = button.closest(".gate").dataset.gateId;
+  sendCommand(id, button.dataset.command === "open");
+});
+
+$("loginForm").onsubmit = async e => {
+  e.preventDefault();
+  $("err").textContent = "";
+  try {
+    await signInWithEmailAndPassword(auth, $("email").value.trim(), $("password").value);
+  } catch {
+    $("err").textContent = "Wrong email or password.";
+  }
+};
+$("signout").onclick = () => signOut(auth);
+
+onAuthStateChanged(auth, user => {
+  $("login").style.display = user ? "none" : "grid";
+  $("signout").hidden = !user;
+  if (!user || listenersAttached) return;
+  listenersAttached = true;
+
+  for (const id in MODULES) {
+    onValue(ref(db, `modules/${id}/latest`), snap => { latest[id] = snap.val(); refresh(); });
+    onValue(query(ref(db, `readings/${id}`), limitToLast(2)), snap => {
+      history[id] = Object.values(snap.val() || {}).sort((a, b) => a.timestamp - b.timestamp);
+      refresh();
+    });
+  }
+  for (const id in GATES) {
+    onValue(ref(db, `floodgates/${id}/status`), snap => { gates[id] = snap.val(); refresh(); });
+    onValue(ref(db, `floodgates/${id}/command`), snap => { commands[id] = snap.val(); refresh(); });
+  }
+});
+
+refresh();
+</script>
+</body>
+</html>
