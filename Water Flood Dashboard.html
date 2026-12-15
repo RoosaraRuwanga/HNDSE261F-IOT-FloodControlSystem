@@ -6,45 +6,41 @@
 <title>FloodWatch</title>
 <style>
   *{box-sizing:border-box}
-  body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;font-size:14px;background:#f4f6fb;color:#16203a}
-  header{display:flex;justify-content:space-between;align-items:center;padding:12px 24px;background:#fff;border-bottom:1px solid #e3e8f2}
-  header b{font-size:18px} header button{background:none;border:0;color:#2f4bdb;font-size:15px;font-weight:600;cursor:pointer}
-  main{width:100%;max-width:1200px;margin:0 auto;padding:16px 20px}
-  main h1{font-size:22px;margin:0 0 10px}
-  .alert{padding:11px 15px;border-radius:10px;font-weight:600;font-size:13px;margin-bottom:6px}
+  body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;font-size:13px;background:#f4f6fb;color:#16203a}
+  header{display:flex;justify-content:space-between;align-items:center;padding:9px 18px;background:#fff;border-bottom:1px solid #e3e8f2}
+  header b{font-size:16px} header button{background:none;border:0;color:#2f4bdb;font-size:13px;font-weight:600;cursor:pointer}
+  main{width:100%;max-width:1360px;margin:0 auto;padding:12px 16px}
+  main h1{font-size:19px;margin:0 0 8px}
+  .alert{padding:8px 12px;border-radius:8px;font-weight:600;font-size:12px;margin-bottom:5px}
   .alert.ok{background:#e6f5ec;color:#15803d} .alert.warn{background:#fdf1de;color:#b45309} .alert.bad{background:#fde8e8;color:#b91c1c}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px;margin-top:14px;align-items:start}
-  .dashboard-section{margin-top:22px}
-  .dashboard-section h2{font-size:16px;margin:0}
-  .card{background:#fff;border:1px solid #e3e8f2;border-radius:12px;padding:14px}
-  .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px}
-  h2{font-size:15px;margin:0}
-  .pill{font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#eceff6;color:#475069;white-space:nowrap}
+  .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:8px;align-items:start}
+  .dashboard-section{margin-top:12px}
+  .dashboard-section>h2{font-size:14px;margin:0}
+  .card{background:#fff;border:1px solid #e3e8f2;border-radius:10px;padding:10px 12px}
+  .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px}
+  h2{font-size:14px;margin:0}
+  .pill{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:#eceff6;color:#475069;white-space:nowrap}
   .pill.ok{background:#e6f5ec;color:#15803d} .pill.warn{background:#fdf1de;color:#b45309} .pill.bad{background:#fde8e8;color:#b91c1c}
-  .big{font-size:30px;line-height:1.1;font-weight:700;margin:4px 0 8px}
-  .row{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid #e3e8f2;font-size:13px;gap:8px}
+  .big{font-size:22px;line-height:1.1;font-weight:700;margin:2px 0 6px}
+  .row{display:flex;justify-content:space-between;padding:4px 0;border-top:1px solid #e3e8f2;font-size:12px;gap:8px}
   .row span{color:#6b7691}
-  .btns{display:flex;gap:8px;margin-top:14px}
-  .btns button{flex:1;padding:7px 8px;border-radius:8px;border:1.5px solid #2f4bdb;background:#fff;color:#2f4bdb;font-size:13px;font-weight:600;cursor:pointer}
+  .btns{display:flex;gap:6px;margin-top:8px}
+  .btns button{flex:1;padding:5px 6px;border-radius:7px;border:1.2px solid #2f4bdb;background:#fff;color:#2f4bdb;font-size:12px;font-weight:600;cursor:pointer}
   .btns button:disabled{opacity:.4;cursor:not-allowed}
-  .card>h2{margin-bottom:10px}
-  .basin-meta{background:#f8faff;border:1px solid #e3e8f2;border-radius:10px;padding:10px 12px;margin-bottom:12px}
-  .basin-meta .tank-big{font-size:24px;font-weight:700;margin:2px 0 6px}
-  .subgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
-  .gate{border:1px solid #e3e8f2;border-radius:10px;padding:12px}
-  .gate h3{font-size:14px;margin:0}
-  .gate .big{font-size:24px}
-  #login{position:fixed;inset:0;background:#f4f6fb;display:none;place-items:center;padding:28px}
-  #login form{background:#fff;border:1px solid #e3e8f2;border-radius:18px;padding:48px;width:min(520px,100%);display:grid;gap:18px;box-sizing:border-box}
-  #login h2{font-size:32px;margin-bottom:4px}
-  #login input{padding:17px 18px;border:1px solid #d5dceb;border-radius:12px;font-size:17px;font-family:inherit}
-  #login button{padding:17px 20px;border:0;border-radius:12px;background:#2f4bdb;color:#fff;font-size:18px;font-weight:600;cursor:pointer}
-  @media(max-width:600px){
-    header{padding:12px 16px}
-    main{padding:16px}
-    main h1{font-size:20px}
-    .card{padding:12px}
-    .big{font-size:28px}
+  .card>h2{margin-bottom:6px}
+  .basin-meta{background:#f8faff;border:1px solid #e3e8f2;border-radius:8px;padding:7px 9px;margin-bottom:8px}
+  .basin-meta .tank-big{font-size:18px;font-weight:700;margin:1px 0 4px}
+  .subgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .gate{border:1px solid #e3e8f2;border-radius:8px;padding:8px}
+  .gate h3{font-size:12.5px;margin:0}
+  .gate .big{font-size:18px}
+  #login{position:fixed;inset:0;background:#f4f6fb;display:none;place-items:center;padding:24px}
+  #login form{background:#fff;border:1px solid #e3e8f2;border-radius:16px;padding:36px;width:min(460px,100%);display:grid;gap:14px}
+  #login h2{font-size:26px;margin-bottom:2px}
+  #login input{padding:13px 14px;border:1px solid #d5dceb;border-radius:10px;font-size:15px;font-family:inherit}
+  #login button{padding:13px 16px;border:0;border-radius:10px;background:#2f4bdb;color:#fff;font-size:16px;font-weight:600;cursor:pointer}
+  @media(max-width:900px){
+    .grid,.subgrid{grid-template-columns:minmax(0,1fr)}
   }
 </style>
 </head>
@@ -73,7 +69,7 @@
     <h2>Sign in</h2>
     <input id="email" type="email" placeholder="Email" required>
     <input id="password" type="password" placeholder="Password" required>
-    <div id="err" style="color:#b91c1c;font-size:15px"></div>
+    <div id="err" style="color:#b91c1c;font-size:14px"></div>
     <button type="submit">Sign in</button>
   </form>
 </div>
@@ -90,24 +86,22 @@ const firebaseConfig = {
   projectId: "flood-detection-system-b189e",
 };
 
-// Tank dimensions: 40cm (L) x 28cm (W) x 28cm (H)
 const TANK_LENGTH_CM = 40;
 const TANK_WIDTH_CM = 28;
 const TANK_HEIGHT_CM = 28;
 const TANK_AREA_CM2 = TANK_LENGTH_CM * TANK_WIDTH_CM;
-const HALFWAY_CM = TANK_HEIGHT_CM / 2;          // 14 cm -> open 1 solenoid
-const BOTH_EXTRA_CM = 5;                        // +5 cm above halfway -> 19 cm -> open both solenoids
+const HALFWAY_CM = TANK_HEIGHT_CM / 2;
+const BOTH_EXTRA_CM = 5;
 const BOTH_THRESHOLD_CM = HALFWAY_CM + BOTH_EXTRA_CM;
 
 const DANGER_CM = 24;
-const ALWAYS_ON_TIMEOUT = 2 * 60 * 1000;        // BMP280 + XKC-Y25-LPN should stay constantly active
+const ALWAYS_ON_TIMEOUT = 2 * 60 * 1000;
 const ULTRASONIC_TIMEOUT = 2 * 60 * 60 * 1000;
 const GATE_TIMEOUT = 30 * 1000;
-const RATE_UNIT = "mm/s", RATE_FACTOR = 10;
+const RATE_FACTOR = 10;
 const RATE_FAST = 0.05;
 const RATE_STEADY = 0.005;
 
-// Two basins mapped to left/right floodgates
 const BASINS = {
   left:  { label: "Left basin",  moduleId: "module1", sideTitle: "Left gates",  gateIds: ["left1", "left2"] },
   right: { label: "Right basin", moduleId: "module2", sideTitle: "Right gates", gateIds: ["right1", "right2"] },
@@ -188,46 +182,32 @@ function riseRate(moduleId) {
   if (rate >= RATE_FAST) label = "Rising fast";
   else if (rate > RATE_STEADY) label = "Rising";
   else if (rate < -RATE_STEADY) label = "Falling";
-  return { text: (rate > 0 ? "+" : "") + rate.toFixed(3) + " " + RATE_UNIT + " (" + label + ")", label };
+  return { rate, label };
 }
 
-function solenoidPlan(basinKey, m, gateIds) {
+function solenoidPlan(m, gateIds) {
   const triggered = isWaterSensorTriggered(m);
   const metrics = getTankMetrics(m);
   const openCount = gateIds.filter(id => gates[id]?.open).length;
 
-  if (!metrics) {
-    return { mode: "Waiting for ultrasonic data", desiredOpenCount: 0, shouldCloseAll: false };
-  }
-  if (metrics.levelCm >= BOTH_THRESHOLD_CM) {
-    return {
-      mode: `Open BOTH solenoids (≥ ${BOTH_THRESHOLD_CM} cm)`,
-      desiredOpenCount: 2,
-      shouldCloseAll: false,
-    };
-  }
+  if (!metrics) return { desiredOpenCount: 0 };
+  if (metrics.levelCm >= BOTH_THRESHOLD_CM) return { desiredOpenCount: 2 };
   if (metrics.levelCm >= HALFWAY_CM) {
-    if (openCount >= 1 && metrics.levelCm >= HALFWAY_CM + BOTH_EXTRA_CM) {
-      return { mode: `Open BOTH solenoids (≥ ${BOTH_THRESHOLD_CM} cm)`, desiredOpenCount: 2, shouldCloseAll: false };
-    }
-    return { mode: `Open 1 solenoid (≥ ${HALFWAY_CM} cm)`, desiredOpenCount: 1, shouldCloseAll: false };
+    if (openCount >= 1 && metrics.levelCm >= HALFWAY_CM + BOTH_EXTRA_CM) return { desiredOpenCount: 2 };
+    return { desiredOpenCount: 1 };
   }
-  if (!triggered && metrics.levelCm < HALFWAY_CM) {
-    return { mode: "Close BOTH (water below halfway & sensor clear)", desiredOpenCount: 0, shouldCloseAll: true };
-  }
-  return { mode: "Hold / monitoring", desiredOpenCount: openCount, shouldCloseAll: false };
+  if (!triggered && metrics.levelCm < HALFWAY_CM) return { desiredOpenCount: 0 };
+  return { desiredOpenCount: openCount };
 }
 
-// Build basin sensor cards
 for (const basinKey in BASINS) {
   const basin = BASINS[basinKey];
   $("sensor-cards").insertAdjacentHTML("beforeend", `
     <section class="card" data-basin-sensor="${basinKey}">
       <div class="top"><h2>${basin.label} (${basin.moduleId})</h2><span class="pill" data-field="status">-</span></div>
       <div class="big"><span data-field="level">-</span> cm</div>
-      <div class="row"><span>Tank fill (40×28×28 cm)</span><b data-field="tank-fill">-</b></div>
+      <div class="row"><span>Water level (40×28×28 cm)</span><b data-field="tank-fill">-</b></div>
       <div class="row"><span>HC-SR04 state</span><b data-field="ultrasonic">Sleeping</b></div>
-      <div class="row"><span>Rate of change</span><b data-field="rate">-</b></div>
       <div class="row"><span>XKC-Y25-LPN triggered</span><b data-field="liquid">-</b></div>
       <div class="row"><span>BMP280 pressure</span><b data-field="pressure">-</b></div>
       <div class="row"><span>BMP280 storm trigger</span><b data-field="storm">-</b></div>
@@ -235,14 +215,12 @@ for (const basinKey in BASINS) {
     </section>`);
 }
 
-// Build left/right floodgate cards with embedded BMP280, XKC-Y25-LPN, and tank water-level display
 for (const basinKey in BASINS) {
   const basin = BASINS[basinKey];
   const panels = basin.gateIds.map(id => `
     <div class="gate" data-gate-id="${id}">
       <div class="top"><h3>${GATES[id]}</h3><span class="pill" data-gate="status">-</span></div>
       <div class="big" data-gate="state">-</div>
-      <div class="row"><span>Last check-in</span><b data-gate="seen">-</b></div>
       <div class="row"><span>Last command</span><b data-gate="command">-</b></div>
       <div class="btns">
         <button data-command="open">Open</button>
@@ -254,7 +232,7 @@ for (const basinKey in BASINS) {
     <section class="card" data-basin-gates="${basinKey}">
       <h2>${basin.sideTitle}</h2>
       <div class="basin-meta">
-        <div class="top" style="margin-bottom:4px">
+        <div class="top" style="margin-bottom:2px">
           <b>${basin.label} water level</b>
           <span class="pill" data-basin-pill="solenoid">Standby</span>
         </div>
@@ -263,7 +241,6 @@ for (const basinKey in BASINS) {
         <div class="row"><span>BMP280 triggered</span><b data-basin-field="bmp-trig">-</b></div>
         <div class="row"><span>XKC-Y25-LPN triggered</span><b data-basin-field="xkc-trig">-</b></div>
         <div class="row"><span>HC-SR04 ultrasonic</span><b data-basin-field="hcsr04">-</b></div>
-        <div class="row"><span>Solenoid policy</span><b data-basin-field="policy">-</b></div>
       </div>
       <div class="subgrid">${panels}</div>
     </section>`);
@@ -281,7 +258,7 @@ function refresh() {
     const xkcTriggered = isWaterSensorTriggered(m);
     const bmpTriggered = isBmpTriggered(m);
     const ultrasonicAwake = isUltrasonicAwake(m);
-    const plan = solenoidPlan(basinKey, m, basin.gateIds);
+    const plan = solenoidPlan(m, basin.gateIds);
 
     const sensorCard = $("sensor-cards").querySelector(`[data-basin-sensor="${basinKey}"]`);
     const sField = name => sensorCard.querySelector(`[data-field="${name}"]`);
@@ -296,7 +273,6 @@ function refresh() {
     bField("bmp-trig").textContent = m ? (bmpTriggered ? "Yes" : "No") : "-";
     bField("xkc-trig").textContent = m ? (xkcTriggered ? "Yes" : "No") : "-";
     bField("hcsr04").textContent = ultrasonicAwake ? "Awake (triggered)" : "Sleeping";
-    bField("policy").textContent = plan.mode;
 
     if (metrics) {
       sField("level").textContent = metrics.levelCm.toFixed(1);
@@ -310,7 +286,6 @@ function refresh() {
 
     if (m) {
       sField("ultrasonic").textContent = ultrasonicAwake ? "Awake" : "Sleeping";
-      sField("rate").textContent = rate ? rate.text : "Not enough readings yet";
       sField("liquid").textContent = xkcTriggered ? "Yes" : "No";
       sField("pressure").textContent = m.pressureHpa !== undefined ? Number(m.pressureHpa).toFixed(1) + " hPa" : "-";
       sField("storm").textContent = bmpTriggered ? "Yes" : "No";
@@ -323,21 +298,12 @@ function refresh() {
       } else if (xkcTriggered) {
         alerts.push(["warn", `${basin.label}: XKC-Y25-LPN water level sensor triggered; HC-SR04 active.`]);
       }
-      if (rate && rate.label === "Rising fast") {
-        alerts.push(["warn", `${basin.label}: water is rising fast.`]);
-      }
-      if (bmpTriggered) {
-        alerts.push(["warn", `${basin.label}: BMP280 storm/pressure trigger active; HC-SR04 awake.`]);
-      }
-      if (statusCls === "warn") {
-        alerts.push(["warn", `${basin.label}: BMP280 / XKC-Y25-LPN reading is stale; verify continuous power.`]);
-      }
-      if (metrics && metrics.levelCm >= DANGER_CM) {
-        alerts.push(["bad", `${basin.label}: water level is near/above danger limit (${DANGER_CM} cm).`]);
-      }
+      if (rate && rate.label === "Rising fast") alerts.push(["warn", `${basin.label}: water is rising fast.`]);
+      if (bmpTriggered) alerts.push(["warn", `${basin.label}: BMP280 storm/pressure trigger active; HC-SR04 awake.`]);
+      if (statusCls === "warn") alerts.push(["warn", `${basin.label}: BMP280 / XKC-Y25-LPN reading is stale; verify continuous power.`]);
+      if (metrics && metrics.levelCm >= DANGER_CM) alerts.push(["bad", `${basin.label}: water level is near/above danger limit (${DANGER_CM} cm).`]);
     } else {
       sField("ultrasonic").textContent = "Sleeping";
-      sField("rate").textContent = "-";
       sField("liquid").textContent = "-";
       sField("pressure").textContent = "-";
       sField("storm").textContent = "-";
@@ -354,7 +320,6 @@ function refresh() {
       field("status").textContent = online ? "Online" : g ? "Offline" : "No data";
       field("status").className = "pill " + (online ? "ok" : "bad");
       field("state").textContent = !online ? "Unknown" : g.open ? "Open" : "Closed";
-      field("seen").textContent = g ? timeAgo(g.timestamp) : "never";
       field("command").textContent = c
         ? (c.source === "manual" ? "Manual" : "Automatic") + ": " + (c.open ? "open" : "close") + ", " + timeAgo(c.timestamp)
         : "none";
