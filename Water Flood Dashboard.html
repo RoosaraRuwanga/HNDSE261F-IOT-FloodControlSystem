@@ -20,7 +20,7 @@
   .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px}
   h2{font-size:15px;margin:0}
   .pill{font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:#eceff6;color:#475069;white-space:nowrap}
-  .pill.ok{background:#e6f5ec;color:#15803d} .pill.bad{background:#fde8e8;color:#b91c1c}
+  .pill.ok{background:#e6f5ec;color:#15803d} .pill.warn{background:#fdf1de;color:#b45309} .pill.bad{background:#fde8e8;color:#b91c1c}
   .big{font-size:30px;line-height:1.1;font-weight:700;margin:4px 0 8px}
   .row{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid #e3e8f2;font-size:13px;gap:8px}
   .row span{color:#6b7691}
@@ -28,6 +28,8 @@
   .btns button{flex:1;padding:7px 8px;border-radius:8px;border:1.5px solid #2f4bdb;background:#fff;color:#2f4bdb;font-size:13px;font-weight:600;cursor:pointer}
   .btns button:disabled{opacity:.4;cursor:not-allowed}
   .card>h2{margin-bottom:10px}
+  .basin-meta{background:#f8faff;border:1px solid #e3e8f2;border-radius:10px;padding:10px 12px;margin-bottom:12px}
+  .basin-meta .tank-big{font-size:24px;font-weight:700;margin:2px 0 6px}
   .subgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
   .gate{border:1px solid #e3e8f2;border-radius:10px;padding:12px}
   .gate h3{font-size:14px;margin:0}
@@ -57,7 +59,7 @@
   <h1>System status</h1>
   <div id="alerts"></div>
   <section class="dashboard-section">
-    <h2>Sensor modules</h2>
+    <h2>Sensor modules (BMP280 + XKC-Y25-LPN &amp; HC-SR04)</h2>
     <div class="grid" id="sensor-cards"></div>
   </section>
   <section class="dashboard-section">
@@ -87,17 +89,35 @@ const firebaseConfig = {
   databaseURL: "https://flood-detection-system-b189e-default-rtdb.asia-southeast1.firebasedatabase.app",
   projectId: "flood-detection-system-b189e",
 };
-const DANGER_CM = 30;
-const MODULE_TIMEOUT = 2 * 60 * 60 * 1000;
+
+// Tank dimensions: 40cm (L) x 28cm (W) x 28cm (H)
+const TANK_LENGTH_CM = 40;
+const TANK_WIDTH_CM = 28;
+const TANK_HEIGHT_CM = 28;
+const TANK_AREA_CM2 = TANK_LENGTH_CM * TANK_WIDTH_CM;
+const HALFWAY_CM = TANK_HEIGHT_CM / 2;          // 14 cm -> open 1 solenoid
+const BOTH_EXTRA_CM = 5;                        // +5 cm above halfway -> 19 cm -> open both solenoids
+const BOTH_THRESHOLD_CM = HALFWAY_CM + BOTH_EXTRA_CM;
+
+const DANGER_CM = 24;
+const ALWAYS_ON_TIMEOUT = 2 * 60 * 1000;        // BMP280 + XKC-Y25-LPN should stay constantly active
+const ULTRASONIC_TIMEOUT = 2 * 60 * 60 * 1000;
 const GATE_TIMEOUT = 30 * 1000;
 const RATE_UNIT = "mm/s", RATE_FACTOR = 10;
 const RATE_FAST = 0.05;
 const RATE_STEADY = 0.005;
-const MODULES = { module1: "Sensor module 1", module2: "Sensor module 2" };
-// The four gates. The key is the name used in the database: floodgates/left1/..., floodgates/left2/..., etc.
-const GATES = { left1: "Left gate 1", left2: "Left gate 2", right1: "Right gate 1", right2: "Right gate 2" };
-// How the gates are grouped on the page (one card per side)
-const SIDES = { "Left gates": ["left1", "left2"], "Right gates": ["right1", "right2"] };
+
+// Two basins mapped to left/right floodgates
+const BASINS = {
+  left:  { label: "Left basin",  moduleId: "module1", sideTitle: "Left gates",  gateIds: ["left1", "left2"] },
+  right: { label: "Right basin", moduleId: "module2", sideTitle: "Right gates", gateIds: ["right1", "right2"] },
+};
+const GATES = {
+  left1: "Left gate 1",
+  left2: "Left gate 2",
+  right1: "Right gate 1",
+  right2: "Right gate 2",
+};
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -106,8 +126,8 @@ const $ = id => document.getElementById(id);
 
 const latest = {};
 const history = {};
-const gates = {};      // status of each gate controller: { open, timestamp }
-const commands = {};   // last command sent to each gate: { open, source, timestamp }
+const gates = {};
+const commands = {};
 let listenersAttached = false;
 
 function timeAgo(ts) {
@@ -118,11 +138,38 @@ function timeAgo(ts) {
   return Math.round(s / 3600) + " h ago";
 }
 
-function moduleStatus(m) {
-  if (!m) return ["No data", "bad"];
-  if (Date.now() - m.timestamp > MODULE_TIMEOUT) return ["Not responding", "bad"];
-  if (m.state === "awake") return ["Awake", "ok"];
-  return ["Sleeping (normal)", ""];
+function clamp(val, min, max) {
+  return Math.max(min, Math.min(max, val));
+}
+
+function getTankMetrics(m) {
+  if (!m || m.waterLevelCm === undefined || m.waterLevelCm === null) return null;
+  const levelCm = clamp(Number(m.waterLevelCm), 0, TANK_HEIGHT_CM);
+  const fillPct = (levelCm / TANK_HEIGHT_CM) * 100;
+  const volumeLiters = (levelCm * TANK_AREA_CM2) / 1000;
+  return { levelCm, fillPct, volumeLiters };
+}
+
+function isWaterSensorTriggered(m) {
+  if (!m) return false;
+  return Boolean(m.liquidDetected ?? m.waterLevelSensorTriggered ?? m.xkcTriggered);
+}
+
+function isBmpTriggered(m) {
+  if (!m) return false;
+  return Boolean(m.stormWarning ?? m.bmpTriggered);
+}
+
+function isUltrasonicAwake(m) {
+  if (!m) return false;
+  const fresh = m.timestamp ? (Date.now() - m.timestamp <= ULTRASONIC_TIMEOUT) : false;
+  return fresh && (isBmpTriggered(m) || isWaterSensorTriggered(m) || m.state === "awake" || m.ultrasonicAwake === true);
+}
+
+function activeSensorStatus(m) {
+  if (!m || !m.timestamp) return ["No data", "bad"];
+  if (Date.now() - m.timestamp > ALWAYS_ON_TIMEOUT) return ["Stale (check power)", "warn"];
+  return ["Active", "ok"];
 }
 
 function gateOnline(id) {
@@ -130,13 +177,13 @@ function gateOnline(id) {
   return g && Date.now() - g.timestamp < GATE_TIMEOUT;
 }
 
-function riseRate(id) {
-  const h = history[id];
+function riseRate(moduleId) {
+  const h = history[moduleId];
   if (!h || h.length < 2) return null;
   const [a, b] = h;
   const seconds = (b.timestamp - a.timestamp) / 1000;
   if (seconds <= 0) return null;
-  const rate = ((b.waterLevelCm - a.waterLevelCm) / seconds) * RATE_FACTOR;
+  const rate = ((Number(b.waterLevelCm) - Number(a.waterLevelCm)) / seconds) * RATE_FACTOR;
   let label = "Steady";
   if (rate >= RATE_FAST) label = "Rising fast";
   else if (rate > RATE_STEADY) label = "Rising";
@@ -144,21 +191,54 @@ function riseRate(id) {
   return { text: (rate > 0 ? "+" : "") + rate.toFixed(3) + " " + RATE_UNIT + " (" + label + ")", label };
 }
 
-for (const id in MODULES) {
+function solenoidPlan(basinKey, m, gateIds) {
+  const triggered = isWaterSensorTriggered(m);
+  const metrics = getTankMetrics(m);
+  const openCount = gateIds.filter(id => gates[id]?.open).length;
+
+  if (!metrics) {
+    return { mode: "Waiting for ultrasonic data", desiredOpenCount: 0, shouldCloseAll: false };
+  }
+  if (metrics.levelCm >= BOTH_THRESHOLD_CM) {
+    return {
+      mode: `Open BOTH solenoids (≥ ${BOTH_THRESHOLD_CM} cm)`,
+      desiredOpenCount: 2,
+      shouldCloseAll: false,
+    };
+  }
+  if (metrics.levelCm >= HALFWAY_CM) {
+    if (openCount >= 1 && metrics.levelCm >= HALFWAY_CM + BOTH_EXTRA_CM) {
+      return { mode: `Open BOTH solenoids (≥ ${BOTH_THRESHOLD_CM} cm)`, desiredOpenCount: 2, shouldCloseAll: false };
+    }
+    return { mode: `Open 1 solenoid (≥ ${HALFWAY_CM} cm)`, desiredOpenCount: 1, shouldCloseAll: false };
+  }
+  if (!triggered && metrics.levelCm < HALFWAY_CM) {
+    return { mode: "Close BOTH (water below halfway & sensor clear)", desiredOpenCount: 0, shouldCloseAll: true };
+  }
+  return { mode: "Hold / monitoring", desiredOpenCount: openCount, shouldCloseAll: false };
+}
+
+// Build basin sensor cards
+for (const basinKey in BASINS) {
+  const basin = BASINS[basinKey];
   $("sensor-cards").insertAdjacentHTML("beforeend", `
-    <section class="card">
-      <div class="top"><h2>${MODULES[id]}</h2><span class="pill" data-module="${id}-status">-</span></div>
-      <div class="big"><span data-module="${id}-level">-</span> cm</div>
-      <div class="row"><span>Rate of change</span><b data-module="${id}-rate">-</b></div>
-      <div class="row"><span>Flood water detected</span><b data-module="${id}-liquid">-</b></div>
-      <div class="row"><span>Air pressure</span><b data-module="${id}-pressure">-</b></div>
-      <div class="row"><span>Storm warning</span><b data-module="${id}-storm">-</b></div>
-      <div class="row"><span>Last reading</span><b data-module="${id}-seen">-</b></div>
+    <section class="card" data-basin-sensor="${basinKey}">
+      <div class="top"><h2>${basin.label} (${basin.moduleId})</h2><span class="pill" data-field="status">-</span></div>
+      <div class="big"><span data-field="level">-</span> cm</div>
+      <div class="row"><span>Tank fill (40×28×28 cm)</span><b data-field="tank-fill">-</b></div>
+      <div class="row"><span>HC-SR04 state</span><b data-field="ultrasonic">Sleeping</b></div>
+      <div class="row"><span>Rate of change</span><b data-field="rate">-</b></div>
+      <div class="row"><span>XKC-Y25-LPN triggered</span><b data-field="liquid">-</b></div>
+      <div class="row"><span>BMP280 pressure</span><b data-field="pressure">-</b></div>
+      <div class="row"><span>BMP280 storm trigger</span><b data-field="storm">-</b></div>
+      <div class="row"><span>Last reading</span><b data-field="seen">-</b></div>
     </section>`);
 }
 
-for (const side in SIDES) {
-  const panels = SIDES[side].map(id => `
+// Build left/right floodgate cards with embedded BMP280, XKC-Y25-LPN, and tank water-level display
+for (const basinKey in BASINS) {
+  const basin = BASINS[basinKey];
+  const panels = basin.gateIds.map(id => `
     <div class="gate" data-gate-id="${id}">
       <div class="top"><h3>${GATES[id]}</h3><span class="pill" data-gate="status">-</span></div>
       <div class="big" data-gate="state">-</div>
@@ -169,53 +249,126 @@ for (const side in SIDES) {
         <button data-command="close">Close</button>
       </div>
     </div>`).join("");
-  $("gate-cards").insertAdjacentHTML("beforeend", `<section class="card"><h2>${side}</h2><div class="subgrid">${panels}</div></section>`);
+
+  $("gate-cards").insertAdjacentHTML("beforeend", `
+    <section class="card" data-basin-gates="${basinKey}">
+      <h2>${basin.sideTitle}</h2>
+      <div class="basin-meta">
+        <div class="top" style="margin-bottom:4px">
+          <b>${basin.label} water level</b>
+          <span class="pill" data-basin-pill="solenoid">Standby</span>
+        </div>
+        <div class="tank-big"><span data-basin-field="tank-level">-</span> cm</div>
+        <div class="row"><span>BMP280 pressure</span><b data-basin-field="bmp-pressure">-</b></div>
+        <div class="row"><span>BMP280 triggered</span><b data-basin-field="bmp-trig">-</b></div>
+        <div class="row"><span>XKC-Y25-LPN triggered</span><b data-basin-field="xkc-trig">-</b></div>
+        <div class="row"><span>HC-SR04 ultrasonic</span><b data-basin-field="hcsr04">-</b></div>
+        <div class="row"><span>Solenoid policy</span><b data-basin-field="policy">-</b></div>
+      </div>
+      <div class="subgrid">${panels}</div>
+    </section>`);
 }
 
 function refresh() {
   const alerts = [];
 
-  for (const id in MODULES) {
-    const m = latest[id], rate = riseRate(id), [label, cls] = moduleStatus(m);
-    const field = name => $("sensor-cards").querySelector(`[data-module="${id}-${name}"]`);
-    field("status").textContent = label;
-    field("status").className = "pill " + cls;
-    if (!m) continue;
+  for (const basinKey in BASINS) {
+    const basin = BASINS[basinKey];
+    const m = latest[basin.moduleId];
+    const rate = riseRate(basin.moduleId);
+    const [statusLabel, statusCls] = activeSensorStatus(m);
+    const metrics = getTankMetrics(m);
+    const xkcTriggered = isWaterSensorTriggered(m);
+    const bmpTriggered = isBmpTriggered(m);
+    const ultrasonicAwake = isUltrasonicAwake(m);
+    const plan = solenoidPlan(basinKey, m, basin.gateIds);
 
-    field("level").textContent = Number(m.waterLevelCm).toFixed(1);
-    field("rate").textContent = rate ? rate.text : "Not enough readings yet";
-    field("liquid").textContent = m.liquidDetected ? "Yes" : "No";
-    field("pressure").textContent = Number(m.pressureHpa).toFixed(1) + " hPa";
-    field("storm").textContent = m.stormWarning ? "Yes" : "No";
-    field("seen").textContent = timeAgo(m.timestamp);
+    const sensorCard = $("sensor-cards").querySelector(`[data-basin-sensor="${basinKey}"]`);
+    const sField = name => sensorCard.querySelector(`[data-field="${name}"]`);
+    sField("status").textContent = statusLabel;
+    sField("status").className = "pill " + statusCls;
 
-    if (m.waterLevelCm >= DANGER_CM) alerts.push(["bad", MODULES[id] + ": water level is above the danger limit."]);
-    else if (m.liquidDetected) alerts.push(["warn", MODULES[id] + ": flood water detected."]);
-    if (rate && rate.label === "Rising fast") alerts.push(["warn", MODULES[id] + ": water is rising fast."]);
-    if (m.stormWarning) alerts.push(["warn", MODULES[id] + ": air pressure is dropping, a storm may be coming."]);
-    if (cls === "bad") alerts.push(["bad", MODULES[id] + " is not responding. Check its power and Wi-Fi."]);
+    const gateCard = $("gate-cards").querySelector(`[data-basin-gates="${basinKey}"]`);
+    const bField = name => gateCard.querySelector(`[data-basin-field="${name}"]`);
+    const bPill = gateCard.querySelector(`[data-basin-pill="solenoid"]`);
+
+    bField("bmp-pressure").textContent = (m && m.pressureHpa !== undefined) ? Number(m.pressureHpa).toFixed(1) + " hPa" : "-";
+    bField("bmp-trig").textContent = m ? (bmpTriggered ? "Yes" : "No") : "-";
+    bField("xkc-trig").textContent = m ? (xkcTriggered ? "Yes" : "No") : "-";
+    bField("hcsr04").textContent = ultrasonicAwake ? "Awake (triggered)" : "Sleeping";
+    bField("policy").textContent = plan.mode;
+
+    if (metrics) {
+      sField("level").textContent = metrics.levelCm.toFixed(1);
+      sField("tank-fill").textContent = `${metrics.fillPct.toFixed(1)}% (${metrics.volumeLiters.toFixed(1)} L / 31.4 L)`;
+      bField("tank-level").textContent = `${metrics.levelCm.toFixed(1)} (${metrics.fillPct.toFixed(0)}%)`;
+    } else {
+      sField("level").textContent = "-";
+      sField("tank-fill").textContent = "-";
+      bField("tank-level").textContent = "-";
+    }
+
+    if (m) {
+      sField("ultrasonic").textContent = ultrasonicAwake ? "Awake" : "Sleeping";
+      sField("rate").textContent = rate ? rate.text : "Not enough readings yet";
+      sField("liquid").textContent = xkcTriggered ? "Yes" : "No";
+      sField("pressure").textContent = m.pressureHpa !== undefined ? Number(m.pressureHpa).toFixed(1) + " hPa" : "-";
+      sField("storm").textContent = bmpTriggered ? "Yes" : "No";
+      sField("seen").textContent = timeAgo(m.timestamp);
+
+      if (metrics && metrics.levelCm >= BOTH_THRESHOLD_CM) {
+        alerts.push(["bad", `${basin.label}: water level ${metrics.levelCm.toFixed(1)} cm crossed ${BOTH_THRESHOLD_CM} cm (halfway + 5 cm) — open BOTH solenoids.`]);
+      } else if (metrics && metrics.levelCm >= HALFWAY_CM) {
+        alerts.push(["warn", `${basin.label}: water level ${metrics.levelCm.toFixed(1)} cm reached halfway (${HALFWAY_CM} cm) — open 1 solenoid.`]);
+      } else if (xkcTriggered) {
+        alerts.push(["warn", `${basin.label}: XKC-Y25-LPN water level sensor triggered; HC-SR04 active.`]);
+      }
+      if (rate && rate.label === "Rising fast") {
+        alerts.push(["warn", `${basin.label}: water is rising fast.`]);
+      }
+      if (bmpTriggered) {
+        alerts.push(["warn", `${basin.label}: BMP280 storm/pressure trigger active; HC-SR04 awake.`]);
+      }
+      if (statusCls === "warn") {
+        alerts.push(["warn", `${basin.label}: BMP280 / XKC-Y25-LPN reading is stale; verify continuous power.`]);
+      }
+      if (metrics && metrics.levelCm >= DANGER_CM) {
+        alerts.push(["bad", `${basin.label}: water level is near/above danger limit (${DANGER_CM} cm).`]);
+      }
+    } else {
+      sField("ultrasonic").textContent = "Sleeping";
+      sField("rate").textContent = "-";
+      sField("liquid").textContent = "-";
+      sField("pressure").textContent = "-";
+      sField("storm").textContent = "-";
+      sField("seen").textContent = "-";
+    }
+
+    bPill.textContent = plan.desiredOpenCount === 2 ? "Both open" : plan.desiredOpenCount === 1 ? "1 open" : "Closed";
+    bPill.className = "pill " + (plan.desiredOpenCount === 2 ? "bad" : plan.desiredOpenCount === 1 ? "warn" : "ok");
+
+    for (const gateId of basin.gateIds) {
+      const card = gateCard.querySelector(`[data-gate-id="${gateId}"]`);
+      const g = gates[gateId], c = commands[gateId], online = gateOnline(gateId);
+      const field = name => card.querySelector(`[data-gate="${name}"]`);
+      field("status").textContent = online ? "Online" : g ? "Offline" : "No data";
+      field("status").className = "pill " + (online ? "ok" : "bad");
+      field("state").textContent = !online ? "Unknown" : g.open ? "Open" : "Closed";
+      field("seen").textContent = g ? timeAgo(g.timestamp) : "never";
+      field("command").textContent = c
+        ? (c.source === "manual" ? "Manual" : "Automatic") + ": " + (c.open ? "open" : "close") + ", " + timeAgo(c.timestamp)
+        : "none";
+      card.querySelector('[data-command="open"]').disabled = online && g.open;
+      card.querySelector('[data-command="close"]').disabled = online && !g.open;
+      if (!online) alerts.push(["bad", `${GATES[gateId]} controller is offline. Automatic gate action may be delayed.`]);
+    }
   }
 
-  for (const card of $("gate-cards").querySelectorAll(".gate")) {
-    const id = card.dataset.gateId, g = gates[id], c = commands[id], online = gateOnline(id);
-    const field = name => card.querySelector(`[data-gate="${name}"]`);
-    field("status").textContent = online ? "Online" : g ? "Offline" : "No data";
-    field("status").className = "pill " + (online ? "ok" : "bad");
-    field("state").textContent = !online ? "Unknown" : g.open ? "Open" : "Closed";
-    field("seen").textContent = g ? timeAgo(g.timestamp) : "never";
-    field("command").textContent = c ? (c.source === "manual" ? "Manual" : "Automatic") + ": " + (c.open ? "open" : "close") + ", " + timeAgo(c.timestamp) : "none";
-    // Only disable a button when the gate is online AND already in that position
-    card.querySelector('[data-command="open"]').disabled = online && g.open;
-    card.querySelector('[data-command="close"]').disabled = online && !g.open;
-    if (!online) alerts.push(["bad", GATES[id] + " controller is offline. The gate cannot open automatically."]);
-  }
-
-  if (alerts.length === 0) alerts.push(["ok", "All components are working. No flood warnings."]);
+  if (alerts.length === 0) alerts.push(["ok", "All basins and sensors are operating normally. No flood warnings."]);
   $("alerts").innerHTML = alerts.map(a => `<div class="alert ${a[0]}">${a[1]}</div>`).join("");
 }
 setInterval(refresh, 1000);
 
-// Send an open/close command to ONE gate (id is "left" or "right")
 async function sendCommand(id, open) {
   const offlineNote = gateOnline(id) ? "" : "\n\nThis controller looks offline. The command will be saved and the gate will move when it reconnects.";
   if (!confirm((open ? "Open" : "Close") + " the " + GATES[id].toLowerCase() + "?" + offlineNote)) return;
@@ -225,7 +378,6 @@ async function sendCommand(id, open) {
     alert("Couldn’t send the command. Check your connection and database rules.");
   }
 }
-// One click listener for all the gate buttons: it finds which card (left/right) the button is in
 $("gate-cards").addEventListener("click", e => {
   const button = e.target.closest("[data-command]");
   if (!button) return;
@@ -250,10 +402,11 @@ onAuthStateChanged(auth, user => {
   if (!user || listenersAttached) return;
   listenersAttached = true;
 
-  for (const id in MODULES) {
-    onValue(ref(db, `modules/${id}/latest`), snap => { latest[id] = snap.val(); refresh(); });
-    onValue(query(ref(db, `readings/${id}`), limitToLast(2)), snap => {
-      history[id] = Object.values(snap.val() || {}).sort((a, b) => a.timestamp - b.timestamp);
+  for (const basinKey in BASINS) {
+    const moduleId = BASINS[basinKey].moduleId;
+    onValue(ref(db, `modules/${moduleId}/latest`), snap => { latest[moduleId] = snap.val(); refresh(); });
+    onValue(query(ref(db, `readings/${moduleId}`), limitToLast(2)), snap => {
+      history[moduleId] = Object.values(snap.val() || {}).sort((a, b) => a.timestamp - b.timestamp);
       refresh();
     });
   }
