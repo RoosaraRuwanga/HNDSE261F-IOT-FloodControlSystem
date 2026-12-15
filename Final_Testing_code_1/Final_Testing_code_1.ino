@@ -33,9 +33,9 @@
 #define XKC_WET_LEVEL LOW              // XKC-Y25-NPN pulls LOW when liquid is sensed. Change to HIGH if inverted.
 
 // Pins
-#define XKC_PIN   25
-#define TRIG_PIN  32
-#define ECHO_PIN  33
+#define XKC_PIN   33
+#define TRIG_PIN  5
+#define ECHO_PIN  18
 
 // Tank geometry (cm)
 const float TANK_LENGTH_CM = 40.0;
