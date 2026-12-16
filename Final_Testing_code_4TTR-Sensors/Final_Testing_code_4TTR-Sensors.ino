@@ -1,20 +1,4 @@
-/*
-  Floodgate SENSOR board (ESP32) - one board per basin.
-  Left board : keep  #define SIDE_LEFT   -> database node module1
-  Right board: comment SIDE_LEFT out     -> database node module2
-
-  This board only reads sensors and uploads the data. The separate floodgate controller
-  reads that data and operates the solenoids.
-
-  Sensors (per basin):
-    BMP280      I2C  SDA 22, SCL 21     always on (pressure + storm warning)
-    XKC-Y25     pin 33                  always on (water present / not present)
-    HC-SR04     TRIG 18, ECHO 5         only used while "awake"
-
-  Libraries: Firebase Arduino Client Library for ESP8266 and ESP32 (Mobizt), Adafruit BMP280, Adafruit Unified Sensor
-  !! HC-SR04 ECHO is 5 V. Use a voltage divider (e.g. 1k + 2k) before the ESP32 pin.
-  !! Mount the XKC BELOW the half-level mark. It is the "water has gone down, close the gates" sensor.
-*/
+//Libraries: Firebase Arduino Client Library for ESP8266 and ESP32 (Mobizt), Adafruit BMP280, Adafruit Unified Sensor
 #include <WiFi.h>
 #include <Wire.h>
 #include <Adafruit_BMP280.h>
@@ -27,6 +11,7 @@
 #define DATABASE_URL    "https://flood-detection-system-b189e-default-rtdb.asia-southeast1.firebasedatabase.app/"
 #define DEVICE_EMAIL    "gaveenpremadasa204@gmail.com"
 #define DEVICE_PASSWORD "Gaveen123"
+// comment out below line when uploading to right board
 #define SIDE_LEFT                     
 
 #ifdef SIDE_LEFT
@@ -40,25 +25,25 @@ const int XKC_PIN  = 33;
 const int TRIG_PIN = 18;
 const int ECHO_PIN = 5;
 
-const int XKC_WET_LEVEL = LOW;           // XKC pulls LOW when wet; flip to HIGH if inverted
+const int XKC_WET_LEVEL = LOW;
 
 // Tank (cm)
 const float TANK_LENGTH_CM     = 40.0;
 const float TANK_WIDTH_CM      = 28.0;
 const float TANK_HEIGHT_CM     = 28.0;
-const float SENSOR_TO_FLOOR_CM = 32.0;   // HC-SR04 face to tank floor (measure with a ruler)
+const float SENSOR_TO_FLOOR_CM = 32.0;
 
 // Timing (seconds)
 const int PUBLISH_EVERY = 5;
-const int AWAKE_HOLD    = 60;            // ultrasonic stays on this long after the last trigger
+const int AWAKE_HOLD    = 60; // ultrasonic stays on this long after the last trigger
 
 // Storm warning
 const float STORM_DROP_HPA = 1.0;
-const int   STORM_WINDOW   = 900;        // 15 min
+const int   STORM_WINDOW   = 900;// 15 min
 
 const int ECHO_FAIL_LIMIT = 5;
 
-// ---------- 2. VARIABLES ----------
+// Variables
 FirebaseData fbdo;
 FirebaseAuth auth;
 FirebaseConfig config;
@@ -79,8 +64,7 @@ int   echoFails = 0;
 unsigned long lastTick = 0;
 unsigned long seconds = 0;
 
-// ---------- 3. SENSORS ----------
-// Single ping. Returns distance in cm, or -1 if there was no valid echo.
+// sensors
 float readDistanceCm() {
   digitalWrite(TRIG_PIN, LOW);  delayMicroseconds(2);
   digitalWrite(TRIG_PIN, HIGH); delayMicroseconds(10);
@@ -91,7 +75,6 @@ float readDistanceCm() {
   return (cm < 2.0) ? -1 : cm;
 }
 
-// Median of 5 pings: ignores one-off bad readings. Returns -1 if fewer than 3 were usable.
 float readDistanceMedianCm() {
   const int N = 5;
   float s[N];
@@ -99,16 +82,18 @@ float readDistanceMedianCm() {
   for (int i = 0; i < N; i++) {
     float d = readDistanceCm();
     if (d > 0 && d <= SENSOR_TO_FLOOR_CM + 2) s[n++] = d;  // drop impossible values
-    delay(50);                                              // let echoes fade between pings
+    delay(50);
   }
+  // Sorting
   if (n < 3) return -1;
-  for (int i = 1; i < n; i++) {                             // insertion sort
+  for (int i = 1; i < n; i++) {
     float k = s[i];
     int j = i - 1;
     while (j >= 0 && s[j] > k) { s[j + 1] = s[j]; j--; }
     s[j + 1] = k;
   }
-  return s[n / 2];                                          // median
+  // Return Median
+  return s[n / 2];
 }
 
 void readSensors() {
@@ -150,13 +135,13 @@ void readSensors() {
       waterLevelCm = constrain(SENSOR_TO_FLOOR_CM - distance, 0.0, TANK_HEIGHT_CM);
       levelValid = true;
     } else if (++echoFails >= ECHO_FAIL_LIMIT && xkcWet) {
-      waterLevelCm = TANK_HEIGHT_CM;   // fail-safe: water touches XKC but ultrasonic can't read
+      waterLevelCm = TANK_HEIGHT_CM;
       levelValid = true;
     }
   }
 }
 
-// ---------- 4. FIREBASE ----------
+// firebase code
 bool writeJson(const String& path, FirebaseJson& json, bool push = false) {
   bool ok = push
     ? Firebase.RTDB.pushJSON(&fbdo, path.c_str(), &json)
@@ -171,7 +156,7 @@ void publishAll() {
   FirebaseJson data;
   data.set("liquidDetected", xkcWet);
   data.set("stormWarning", stormWarning);
-  data.set("ultrasonicActive", awake);                       // name the dashboard reads
+  data.set("ultrasonicActive", awake);
   if (bmpOk) {
     data.set("pressureHpa", pressureHpa);
     data.set("temperatureC", temperatureC);
@@ -182,13 +167,12 @@ void publishAll() {
     data.set("tankPercent", waterLevelCm / TANK_HEIGHT_CM * 100.0);
     data.set("volumeL", TANK_LENGTH_CM * TANK_WIDTH_CM * waterLevelCm / 1000.0);
   }
+  // Write history to dashboard
   data.set("timestamp/.sv", "timestamp");
-
   writeJson(String("/modules/") + MODULE + "/latest", data);
-  if (sendLevel) writeJson(String("/readings/") + MODULE, data, true);   // history for the rise rate
+  if (sendLevel) writeJson(String("/readings/") + MODULE, data, true);
 }
 
-// ---------- 5. START ----------
 void setup() {
   Serial.begin(115200);
 
@@ -196,7 +180,7 @@ void setup() {
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
 
-  Wire.begin(22, 21);                    // SDA = 22, SCL = 21
+  Wire.begin(22, 21); // SDA = 22, SCL = 21
   bmpOk = bmp.begin(0x76) || bmp.begin(0x77);
   Serial.println(bmpOk ? "BMP280 ready" : "BMP280 NOT FOUND - check wiring");
   if (bmpOk) stormBasePressure = bmp.readPressure() / 100.0;
@@ -220,7 +204,6 @@ void setup() {
   Firebase.RTDB.setReadTimeout(&fbdo, 3000);
 }
 
-// ---------- 6. MAIN LOOP (once per second) ----------
 void loop() {
   if (millis() - lastTick < 1000) return;
   lastTick = millis();

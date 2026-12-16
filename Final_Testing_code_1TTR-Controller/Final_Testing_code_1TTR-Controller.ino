@@ -1,20 +1,5 @@
-/*
-  Floodgate CONTROLLER (one ESP32) - drives all 4 solenoids.
 
-  It does NOT read any sensors itself. It reads what the two sensor boards upload to Firebase
-  (modules/module1/latest = left basin, modules/module2/latest = right basin) and decides
-  which gates to open. Dashboard buttons (manual commands) override the automatic rules.
-
-  Automatic rules, per basin:
-    - XKC sensor wet                 -> open gate 1 only
-    - water level above half (14 cm) -> open BOTH gates
-    - XKC dry for a few seconds      -> close both gates
-
-  Relays (change to match your wiring):
-    left1 = pin 26, left2 = pin 27, right1 = pin 32, right2 = pin 33
-
-  Library: Firebase Arduino Client Library for ESP8266 and ESP32 (Mobizt)
-*/
+// Library: Firebase Arduino Client Library for ESP8266 and ESP32 (Mobizt)
 #include <WiFi.h>
 #include <Firebase_ESP_Client.h>
 #include <addons/TokenHelper.h>
@@ -29,25 +14,25 @@
 // Gates 0,1 = left basin   Gates 2,3 = right basin
 const char* GATE_ID[4]  = {"left1", "left2", "right1", "right2"};
 const int   GATE_PIN[4] = {26, 27, 32, 33};
-const char* MODULE[2]   = {"module1", "module2"};     // sensor board of each basin
+const char* MODULE[2]   = {"module1", "module2"};
 
-const int OPEN_LEVEL   = HIGH;           // relay pin level that opens a gate (verify active-HIGH vs active-LOW)
+const int OPEN_LEVEL   = HIGH;
 const int CLOSED_LEVEL = LOW;
 
 // Tank (cm)
 const float TANK_HEIGHT_CM     = 28.0;
-const float HALF_LEVEL_CM      = TANK_HEIGHT_CM / 2.0;   // above this -> both gates
-const float HALF_MARGIN_CM     = 1.0;                    // must fall 1 cm below half before gate 2 closes again
+const float HALF_LEVEL_CM      = TANK_HEIGHT_CM / 2.0; 
+const float HALF_MARGIN_CM     = 1.0;
 
 // Timing (seconds)
-const int SENSOR_EVERY   = 3;            // read the sensor boards' data
-const int COMMAND_EVERY  = 3;            // check dashboard buttons
-const int PUBLISH_EVERY  = 5;            // report gate status
-const int DRY_CONFIRM    = 5;            // XKC must stay dry this long before gates close
-const int MANUAL_HOLD    = 120;          // after a dashboard button, auto control leaves that gate alone this long
-const int SENSOR_TIMEOUT = 30;           // sensor board data older than this is ignored
+const int SENSOR_EVERY   = 3; 
+const int COMMAND_EVERY  = 3;
+const int PUBLISH_EVERY  = 5; 
+const int DRY_CONFIRM    = 5; // XKC must stay dry this long before gates close
+const int MANUAL_HOLD    = 120; // after a dashboard button, auto control leaves that gate alone this long
+const int SENSOR_TIMEOUT = 30; // sensor board data older than this is ignored
 
-// ---------- 2. VARIABLES ----------
+// Variables
 FirebaseData fbdo;
 FirebaseAuth auth;
 FirebaseConfig config;
@@ -66,7 +51,7 @@ bool   levelKnown[2]      = {false, false};     // false while the ultrasonic is
 int    drySeconds[2]      = {0, 0};
 bool   bothMode[2]        = {false, false};     // true while both gates of the basin should be open
 
-// "Is the sensor board still alive?" We can't compare clocks, so we watch whether its timestamp keeps changing.
+// check if sensor board still on
 double lastModuleTime[2]     = {0, 0};
 bool   moduleSeen[2]         = {false, false};  // timestamp has changed at least once since boot
 int    secondsSinceUpdate[2] = {0, 0};
@@ -74,7 +59,7 @@ int    secondsSinceUpdate[2] = {0, 0};
 unsigned long lastTick = 0;
 unsigned long seconds = 0;
 
-// ---------- 3. GATES ----------
+// Gates
 void setGate(int i, bool open, bool byAuto) {
   if (gateOpen[i] == open) return;
   gateOpen[i] = open;
@@ -83,16 +68,14 @@ void setGate(int i, bool open, bool byAuto) {
   Serial.printf("%s -> %s (%s)\n", GATE_ID[i], open ? "OPEN" : "CLOSED", byAuto ? "auto" : "manual");
 }
 
-// Automatic move, unless a dashboard button took control of this gate recently
+// Automatic control
 void autoGate(int i, bool open) {
   if (manualHold[i] > 0) return;
   setGate(i, open, true);
 }
-
-// ---------- 4. AUTOMATIC RULES ----------
 void updateGates(int side) {
   bool fresh = moduleSeen[side] && secondsSinceUpdate[side] < SENSOR_TIMEOUT;
-  if (!fresh) return;                                  // sensor board silent: keep gates as they are
+  if (!fresh) return;
 
   int g1 = side * 2, g2 = side * 2 + 1;
 
@@ -104,15 +87,15 @@ void updateGates(int side) {
     autoGate(g1, true);
     autoGate(g2, true);
   } else if (xkcWet[side]) {
-    autoGate(g1, true);                                // XKC triggered -> only one gate
+    autoGate(g1, true); 
     autoGate(g2, false);
   } else if (drySeconds[side] >= DRY_CONFIRM) {
-    autoGate(g1, false);                               // water is gone -> close both
+    autoGate(g1, false);
     autoGate(g2, false);
   }
 }
 
-// ---------- FIREBASE ----------
+// Firebase
 bool writeJson(const String& path, FirebaseJson& json) {
   bool ok = Firebase.RTDB.setJSON(&fbdo, path.c_str(), &json);
   if (!ok) Serial.printf("RTDB error (%s): %s\n", path.c_str(), fbdo.errorReason().c_str());
@@ -128,34 +111,34 @@ void fetchSensors(int side) {
 
   if (json.get(d, "timestamp")) {
     double t = d.to<double>();
-    if (lastModuleTime[side] != 0 && t != lastModuleTime[side]) {   // a NEW upload arrived
+    if (lastModuleTime[side] != 0 && t != lastModuleTime[side]) {
       moduleSeen[side] = true;
       secondsSinceUpdate[side] = 0;
     }
     lastModuleTime[side] = t;
   }
   if (json.get(d, "liquidDetected")) xkcWet[side] = d.to<bool>();
-  levelKnown[side] = json.get(d, "waterLevelCm");                   // missing while the ultrasonic sleeps
+  levelKnown[side] = json.get(d, "waterLevelCm");
   if (levelKnown[side]) waterLevelCm[side] = d.to<float>();
 }
 
-// Look for a new "manual" command from the dashboard
+// manual commands from dashboard
 void pollCommands() {
   for (int i = 0; i < 4; i++) {
     String path = String("/floodgates/") + GATE_ID[i] + "/command";
 
     if (!Firebase.RTDB.getDouble(&fbdo, (path + "/timestamp").c_str())) {
-      if (fbdo.dataType() == "null") commandSeen[i] = true;         // no command stored yet
+      if (fbdo.dataType() == "null") commandSeen[i] = true;
       continue;
     }
     double t = fbdo.to<double>();
-    if (t == lastCommandTime[i]) continue;                          // nothing new
+    if (t == lastCommandTime[i]) continue;
     lastCommandTime[i] = t;
 
-    if (!commandSeen[i]) { commandSeen[i] = true; continue; }       // old command from before a reboot: ignore
+    if (!commandSeen[i]) { commandSeen[i] = true; continue; }  
 
     if (!Firebase.RTDB.getString(&fbdo, (path + "/source").c_str())) continue;
-    if (fbdo.to<String>() != "manual") continue;                    // our own automatic log entry
+    if (fbdo.to<String>() != "manual") continue; 
     if (!Firebase.RTDB.getBool(&fbdo, (path + "/open").c_str())) continue;
 
     setGate(i, fbdo.to<bool>(), false);
@@ -167,7 +150,7 @@ void publishAll() {
   for (int i = 0; i < 4; i++) {
     String path = String("/floodgates/") + GATE_ID[i];
 
-    if (autoChanged[i]) {                                           // let the dashboard show "Automatic: open"
+    if (autoChanged[i]) { 
       FirebaseJson cmd;
       cmd.set("open", gateOpen[i]);
       cmd.set("source", "auto");
@@ -182,11 +165,10 @@ void publishAll() {
   }
 }
 
-// ---------- 5. START ----------
 void setup() {
   Serial.begin(115200);
 
-  for (int i = 0; i < 4; i++) {                        // all gates start closed
+  for (int i = 0; i < 4; i++) {
     pinMode(GATE_PIN[i], OUTPUT);
     digitalWrite(GATE_PIN[i], CLOSED_LEVEL);
   }
@@ -210,7 +192,7 @@ void setup() {
   Firebase.RTDB.setReadTimeout(&fbdo, 3000);
 }
 
-// ---------- 6. MAIN LOOP (once per second) ----------
+
 void loop() {
   if (millis() - lastTick < 1000) return;
   lastTick = millis();
