@@ -16,8 +16,8 @@ const char* GATE_ID[4]  = {"left1", "left2", "right1", "right2"};
 const int   GATE_PIN[4] = {26, 27, 32, 33};
 const char* MODULE[2]   = {"module1", "module2"};
 
-const int OPEN_LEVEL   = HIGH;
-const int CLOSED_LEVEL = LOW;
+const int OPEN_LEVEL   = HIGH; // gate is open when voltage is high/1
+const int CLOSED_LEVEL = LOW; // gate is closed when voltage is low/0
 
 // Tank (cm)
 const float TANK_HEIGHT_CM     = 28.0;
@@ -127,22 +127,25 @@ void pollCommands() {
   for (int i = 0; i < 4; i++) {
     String path = String("/floodgates/") + GATE_ID[i] + "/command";
 
+    // Read command timestamp; a null node means no command exists yet
     if (!Firebase.RTDB.getDouble(&fbdo, (path + "/timestamp").c_str())) {
       if (fbdo.dataType() == "null") commandSeen[i] = true;
       continue;
     }
     double t = fbdo.to<double>();
-    if (t == lastCommandTime[i]) continue;
+    if (t == lastCommandTime[i]) continue;   // already handled
     lastCommandTime[i] = t;
 
+    // Ignore the command left over from before boot
     if (!commandSeen[i]) { commandSeen[i] = true; continue; }  
 
+    // Only dashboard ("manual") commands are applied; "auto" ones are this device's own reports
     if (!Firebase.RTDB.getString(&fbdo, (path + "/source").c_str())) continue;
     if (fbdo.to<String>() != "manual") continue; 
     if (!Firebase.RTDB.getBool(&fbdo, (path + "/open").c_str())) continue;
 
     setGate(i, fbdo.to<bool>(), false);
-    manualHold[i] = MANUAL_HOLD;
+    manualHold[i] = MANUAL_HOLD;   // pause auto control for this gate
   }
 }
 
@@ -150,14 +153,16 @@ void publishAll() {
   for (int i = 0; i < 4; i++) {
     String path = String("/floodgates/") + GATE_ID[i];
 
+    // Report automatic moves to the dashboard; retried next time if the write fails
     if (autoChanged[i]) { 
       FirebaseJson cmd;
       cmd.set("open", gateOpen[i]);
       cmd.set("source", "auto");
-      cmd.set("timestamp/.sv", "timestamp");
+      cmd.set("timestamp/.sv", "timestamp");   // server fills in the time
       if (writeJson(path + "/command", cmd)) autoChanged[i] = false;
     }
 
+    // Always publish current gate state
     FirebaseJson status;
     status.set("open", gateOpen[i]);
     status.set("timestamp/.sv", "timestamp");
@@ -168,6 +173,7 @@ void publishAll() {
 void setup() {
   Serial.begin(115200);
 
+  // Gate pins start CLOSED
   for (int i = 0; i < 4; i++) {
     pinMode(GATE_PIN[i], OUTPUT);
     digitalWrite(GATE_PIN[i], CLOSED_LEVEL);
@@ -176,7 +182,7 @@ void setup() {
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   Serial.print("Connecting to Wi-Fi");
   unsigned long start = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - start < 20000) {
+  while (WiFi.status() != WL_CONNECTED && millis() - start < 20000) {   // 20 s timeout
     delay(500);
     Serial.print(".");
   }
@@ -186,12 +192,11 @@ void setup() {
   config.database_url = DATABASE_URL;
   auth.user.email = DEVICE_EMAIL;
   auth.user.password = DEVICE_PASSWORD;
-  config.token_status_callback = tokenStatusCallback;
+  config.token_status_callback = tokenStatusCallback;   // logs token status
   Firebase.begin(&config, &auth);
   Firebase.reconnectWiFi(true);
   Firebase.RTDB.setReadTimeout(&fbdo, 3000);
 }
-
 
 void loop() {
   if (millis() - lastTick < 1000) return;
