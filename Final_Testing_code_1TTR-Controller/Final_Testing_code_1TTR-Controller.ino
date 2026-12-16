@@ -4,12 +4,12 @@
 #include <Firebase_ESP_Client.h>
 #include <addons/TokenHelper.h>
 
-#define WIFI_SSID       "SLT-Fiber-2.4G_0d08"
-#define WIFI_PASSWORD   "feed5264"
+#define WIFI_SSID       "Mona"
+#define WIFI_PASSWORD   "Monafeb102007"
 #define API_KEY         "AIzaSyCWqIjOiM6OnCOQkG7H7Lt9WjwtTNX6Mb4"
 #define DATABASE_URL    "https://flood-detection-system-b189e-default-rtdb.asia-southeast1.firebasedatabase.app/"
-#define DEVICE_EMAIL    "gaveenpremadasa204@gmail.com"
-#define DEVICE_PASSWORD "Gaveen123"
+#define DEVICE_EMAIL    "monawazeer04@gmail.com"
+#define DEVICE_PASSWORD "Monafeb102007"
 
 // Gates 0,1 = left basin   Gates 2,3 = right basin
 const char* GATE_ID[4]  = {"left1", "left2", "right1", "right2"};
