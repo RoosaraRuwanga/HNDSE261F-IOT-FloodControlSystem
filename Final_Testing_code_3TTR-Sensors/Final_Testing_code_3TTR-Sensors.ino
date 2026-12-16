@@ -100,7 +100,7 @@ void setGate(int i, bool open, bool byAuto) {
 }
 
 // ---------- 4. SENSORS ----------
-// Single ping. Returns distance in cm, or -1 if there was no valid echo.
+// Single ping. Returns distance in cm, or as -1 if there was no valid echo.
 float readDistanceCm() {
   digitalWrite(TRIG_PIN, LOW);  delayMicroseconds(2);
   digitalWrite(TRIG_PIN, HIGH); delayMicroseconds(10);
@@ -119,7 +119,7 @@ float readDistanceMedianCm() {
   for (int i = 0; i < N; i++) {
     float d = readDistanceCm();
     if (d > 0 && d <= SENSOR_TO_FLOOR_CM + 2) s[n++] = d;  // drop impossible values
-    delay(50);                                              // let echoes fade between pings
+    delay(50);                                              // letting echoes fade between pings
   }
   if (n < 3) return -1;                                     // too few good readings
   for (int i = 1; i < n; i++) {                             // insertion sort
@@ -196,7 +196,7 @@ void updateGates() {
   }
 }
 
-// ---------- 6. FIREBASE ----------
+// ---------- FIREBASE ----------
 bool writeJson(const String& path, FirebaseJson& json, bool push = false) {
   bool ok = push
     ? Firebase.RTDB.pushJSON(&fbdo, path.c_str(), &json)
@@ -269,7 +269,7 @@ void setup() {
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
 
-  Wire.begin(22, 21);                    // SDA = 22, SCL = 21 (standard ESP32 is 21, 22: match your wiring)
+  Wire.begin(22, 21);                    // SDA = 22, SCL = 21
   bmpOk = bmp.begin(0x76) || bmp.begin(0x77);
   Serial.println(bmpOk ? "BMP280 ready" : "BMP280 NOT FOUND - check wiring");
   if (bmpOk) stormBasePressure = bmp.readPressure() / 100.0;
@@ -293,7 +293,7 @@ void setup() {
   Firebase.RTDB.setReadTimeout(&fbdo, 3000);
 }
 
-// ---------- 8. MAIN LOOP ----------
+// ---------- MAIN LOOP ----------
 void loop() {
   if (millis() - lastTick < 1000) return;
   lastTick = millis();
