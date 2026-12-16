@@ -49,7 +49,7 @@ FirebaseAuth auth;
 FirebaseConfig config;
 Adafruit_BMP280 bmp;
 
-bool  bmpOk = false;
+bool  bmpOk = false; // is bmp280 working
 float pressureHpa = 0, temperatureC = 0, stormBasePressure = 0;
 bool  stormWarning = false;
 
@@ -70,22 +70,28 @@ float readDistanceCm() {
   digitalWrite(TRIG_PIN, HIGH); delayMicroseconds(10);
   digitalWrite(TRIG_PIN, LOW);
   unsigned long echoTime = pulseIn(ECHO_PIN, HIGH, 30000);
+  // no echo from ultrasonic, stop code there
   if (echoTime == 0) return -1;
+  // else, get the reading and convert to distance in cm
   float cm = echoTime * 0.0343 / 2.0;
+  // ultrasonic only has reliable range of 2cm, discard anything lower
   return (cm < 2.0) ? -1 : cm;
 }
 
+// todo: this needs a lot of comments :/
 float readDistanceMedianCm() {
-  const int N = 5;
-  float s[N];
-  int n = 0;
+  const int N = 5; // max samples
+  float s[N]; // sorting sample size
+  int n = 0; // current sample in loop
+  // collect readings
   for (int i = 0; i < N; i++) {
     float d = readDistanceCm();
     if (d > 0 && d <= SENSOR_TO_FLOOR_CM + 2) s[n++] = d;  // drop impossible values
     delay(50);
   }
   // Sorting
-  if (n < 3) return -1;
+  if (n < 3) return -1; // stops if there arent many samples to work with
+  // sorts every sample in ascending order, k (current sample) and j (array position) are temporary
   for (int i = 1; i < n; i++) {
     float k = s[i];
     int j = i - 1;
@@ -100,9 +106,11 @@ void readSensors() {
   xkcWet = (digitalRead(XKC_PIN) == XKC_WET_LEVEL);
 
   if (bmpOk) {
+    // measure pressure and temp
     pressureHpa  = bmp.readPressure() / 100.0;
     temperatureC = bmp.readTemperature();
 
+    // if pressure is greather than the storm warning pressure defined
     if ((stormBasePressure - pressureHpa) >= STORM_DROP_HPA) {
       stormWarning = true;
     } else if (pressureHpa >= stormBasePressure - (STORM_DROP_HPA * 0.5)) {
@@ -114,11 +122,12 @@ void readSensors() {
     }
   }
 
-  // Wake the ultrasonic on any trigger; sleep after AWAKE_HOLD quiet seconds
+  // Wake the ultrasonic on any trigger, sleep after quietSeconds reaches AWAKE_HOLD
   if (xkcWet || stormWarning) {
     awake = true;
     quietSeconds = 0;
-  } else {
+  }
+  else if (awake){
     quietSeconds++;
   }
 
@@ -161,13 +170,14 @@ void publishAll() {
     data.set("pressureHpa", pressureHpa);
     data.set("temperatureC", temperatureC);
   }
+  // check for valid reading before send
   bool sendLevel = awake && levelValid;
   if (sendLevel) {
     data.set("waterLevelCm", waterLevelCm);
     data.set("tankPercent", waterLevelCm / TANK_HEIGHT_CM * 100.0);
     data.set("volumeL", TANK_LENGTH_CM * TANK_WIDTH_CM * waterLevelCm / 1000.0);
   }
-  // Write history to dashboard
+  // Write history to dashboard (valid reading only)
   data.set("timestamp/.sv", "timestamp");
   writeJson(String("/modules/") + MODULE + "/latest", data);
   if (sendLevel) writeJson(String("/readings/") + MODULE, data, true);
