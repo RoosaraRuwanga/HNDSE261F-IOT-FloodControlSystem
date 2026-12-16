@@ -4,8 +4,8 @@
 #include <Firebase_ESP_Client.h>
 #include <addons/TokenHelper.h>
 
-#define WIFI_SSID       "Mona"
-#define WIFI_PASSWORD   "Monafeb102007"
+#define WIFI_SSID       "Galaxy A52s 5G 3197"
+#define WIFI_PASSWORD   "12345678"
 #define API_KEY         "AIzaSyCWqIjOiM6OnCOQkG7H7Lt9WjwtTNX6Mb4"
 #define DATABASE_URL    "https://flood-detection-system-b189e-default-rtdb.asia-southeast1.firebasedatabase.app/"
 #define DEVICE_EMAIL    "monawazeer04@gmail.com"
@@ -13,7 +13,7 @@
 
 // Gates 0,1 = left basin   Gates 2,3 = right basin
 const char* GATE_ID[4]  = {"left1", "left2", "right1", "right2"};
-const int   GATE_PIN[4] = {26, 27, 32, 33};
+const int   GATE_PIN[4] = {26, 27, 25, 32};
 const char* MODULE[2]   = {"module1", "module2"};
 
 const int OPEN_LEVEL   = HIGH; // gate is open when voltage is high/1
@@ -180,7 +180,7 @@ void setup() {
   }
 
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  WiFi.setAutoReconnect(true)
+  WiFi.setAutoReconnect(true);
   Serial.print("Connecting to Wi-Fi");
   unsigned long start = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - start < 20000) {   // 20 s timeout
